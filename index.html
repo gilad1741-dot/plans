@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html data-packs="bin" data-enc="1" lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>תוכניות</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="תוכניות">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14181d">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="home">
+  <header><div><h1 id="site"></h1><p id="sub"></p></div><button id="offAll" class="off" hidden></button></header>
+  <div id="map"></div>
+  <section id="recent"></section>
+</main>
+
+<main id="bldg" hidden>
+  <header><button class="back" id="bBack" aria-label="חזרה למתחם"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><div><h1 id="bName"></h1><p id="bInfo"></p></div><button id="offB" class="off" hidden></button></header>
+  <div id="sec"><div id="floors"></div><div id="draw"><div id="strip"><img id="secImg" alt="חתך הבניין"><i id="band"></i></div></div></div>
+  <button id="general"></button>
+</main>
+
+<div id="shade" hidden></div>
+<section id="panel" role="dialog" aria-labelledby="pTitle" hidden><div class="ph"><h2 id="pTitle"></h2><button id="pX" aria-label="סגירה"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="pList"></div></section>
+
+<div id="view" hidden>
+  <canvas id="cv"></canvas>
+  <div id="vTop"><button class="back" id="vBack" aria-label="חזרה לבניין"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><div><b id="vName"></b><span id="vSub"></span></div><button id="vFit" aria-label="התאמה למסך"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+  <div id="vFloor"><button id="up" aria-label="קומה למעלה"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><b id="vK"></b><button id="dn" aria-label="קומה למטה"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div>
+  <div id="vBot"><div id="vZone"></div><div id="vVar"></div><div id="vDisc"></div></div>
+  <div id="vLoad" hidden><i></i><span></span></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
