@@ -49,17 +49,18 @@ function drawRecent(){
 function drawBuilding(n){
   const b=D.buildings[n],t=D.types[b.t];cur=n;
   $('bName').textContent='בניין '+n;
-  $('bInfo').textContent=`טיפוס ${b.t.replace(/M$/,' ראי')} · מגרש ${b.lot}`+(b.z?` · \u200e0.00 = ${b.z.join(' / ')}`:'');
-  $('general').hidden=!t;$('sec').classList.toggle('none',!t);
+  $('bInfo').textContent=`טיפוס ${b.t.replace(/M$/,' ראי')} · מגרש ${b.lot}`+(b.z?` · \u200e0.00\u00a0=\u00a0${b.z.join('\u00a0/\u00a0')}`:'');
+  $('general').hidden=$('elev').hidden=!t;$('sec').classList.toggle('none',!t);
   if(!t){$('floors').innerHTML='';$('floors').style.display='none';$('draw').style.display='none';
     let p=$('noplan');if(!p){p=document.createElement('p');p.id='noplan';p.style.cssText='margin:auto;padding:24px;text-align:center;font-size:19px';$('sec').append(p)}p.hidden=false;p.textContent='עדיין אין תוכניות לבניין הזה. הוא ייפתח כשהן יעלו.';offUI();return}
   if($('noplan'))$('noplan').hidden=true;$('floors').style.display='';$('draw').style.display='';
   secSrc(`s-${b.t.toLowerCase()}.webp`);
-  const rest=sheetsOf(n).filter(s=>!s.k).sort(gen);
-  $('general').innerHTML=`כללי לבניין<span>${[...new Set(rest.map(s=>s.t.replace(/ [\d-]+$|,.*/,'').replace('חזית','חזיתות').replace(/^חתך$/,'חתכים')))].slice(0,4).map(esc).join(', ')} ועוד</span>`;
+  const rest=sheetsOf(n).filter(s=>!s.k&&!s.e).sort(gen);
+  $('general').innerHTML=`כללי לבניין<span>${[...new Set(rest.map(s=>s.t.replace(/ [\d-]+$|,.*/,'')))].slice(0,2).map(esc).join(', ')} ועוד</span>`;
   layout();offUI();
 }
-const secs={};async function secSrc(u){if(!ENC)return void($('secImg').src=u);const n=cur;secs[u]||=URL.createObjectURL(await open_(await(await fetch(u+'.enc')).blob()));if(cur===n)$('secImg').src=secs[u]}
+const pics={};async function pic(u){return ENC?pics[u]||=URL.createObjectURL(await open_(await(await fetch(u+'.enc')).blob())):u}
+async function secSrc(u){const n=cur,x=await pic(u);if(cur===n)$('secImg').src=x}
 function layout(){
   const t=cur&&D.types[D.buildings[cur].t];if(!t||$('bldg').hidden)return;
   const room=$('sec').clientHeight,tot=t.f.at(-1).l+3.9,min=(t.f.length-1)*50/.9;
@@ -76,8 +77,17 @@ function mark(k){
 }
 
 // ---------- floor picker
+const byName=(a,b)=>a.t.localeCompare(b.t,'he',{numeric:true});
+function openElev(){
+  const t=D.types[D.buildings[cur].t],S=sheetsOf(cur).filter(s=>s.e).sort(byName),c=(h,L,m)=>L.length?`<h3>${h}</h3><div>${L.map(s=>`<button data-s="${s.id}"><img alt="" data-u="s-e-${s.id}.webp"><b>${esc(s.t)}</b></button>`).join('')}</div>${m?`<p>${esc(m)}</p>`:''}`:'';
+  $('pTitle').textContent='חזיתות וחתכים, בניין '+cur;
+  $('pList').innerHTML='<div class="ev">'+c('חזיתות',S.filter(s=>s.t.startsWith('חזית')))+c('חתכים',S.filter(s=>s.t.startsWith('חתך')),t.miss)+'</div>';
+  for(const i of $('pList').querySelectorAll('img'))pic(i.dataset.u).then(u=>i.src=u).catch(()=>{});
+  $('panel').hidden=$('shade').hidden=false;$('pList').scrollTop=0;mark(null);
+}
 function openPanel(k){
-  const S=sheetsOf(cur).filter(s=>k==='all'?!s.k:s.k===k).sort(k==='all'?gen:(a,b)=>main(a)-main(b));
+  if(k==='ev')return openElev();
+  const S=sheetsOf(cur).filter(s=>k==='all'?!s.k&&!s.e:s.k===k).sort(k==='all'?gen:(a,b)=>main(a)-main(b));
   $('pTitle').textContent=k==='all'?'כללי לבניין '+cur:floorName(cur,k);
   $('pList').innerHTML=Object.keys(DN).map(d=>{const L=S.filter(s=>s.d===d);if(!L.length)return '';
     return `<div class="g" data-d="${d}">${L.length===1&&k!=='all'?`<div><button class="one" data-s="${L[0].id}">${DN[d]}</button></div>`:`<h3>${DN[d]}</h3><div>${L.map(s=>`<button data-s="${s.id}">${esc(s.t)}</button>`).join('')}</div>`}</div>`}).join('')||'<p>אין גיליונות לקומה הזאת.</p>';
@@ -135,12 +145,12 @@ async function openSheet(n,id,keep){
   const t=D.types[D.buildings[n].t],S=sheetsOf(n),zone=store.get('zone','מחיר מטרה');
   const old=V&&keep&&V.sheet.d===s.d?{f:focus(V.sheet,n,V.zone),F:full(),v:{...V},moved:V.moved}:null;
   $('view').hidden=false;$('view').dataset.d=s.d;
-  $('vName').textContent=`בניין ${n}, ${s.k?floorName(n,s.k):'כללי'}`;$('vSub').textContent=(s.t===DN[s.d]?s.t:DN[s.d]+', '+s.t)+', גיליון '+s.n;
+  $('vName').textContent=`בניין ${n}, ${s.k?floorName(n,s.k):s.e?'חזיתות וחתכים':'כללי'}`;$('vSub').textContent=(s.t===DN[s.d]?s.t:DN[s.d]+', '+s.t)+', גיליון '+s.n;
   // floor stepper: nearest floor up / down that has this discipline
   const fi=t.f.findIndex(f=>f.k===s.k),pick=i=>{const L=S.filter(q=>q.k===t.f[i]?.k&&q.d===s.d);return L.find(q=>q.t===s.t)||L[0]};
   const step=dr=>{for(let i=fi+dr;i>=0&&i<t.f.length;i+=dr)if(pick(i))return pick(i)};
   $('vFloor').hidden=fi<0;if(fi>=0){$('vK').textContent=short(s.k);for(const[b,dr]of[['up',1],['dn',-1]]){const q=step(dr);$(b).disabled=!q;$(b).onclick=()=>q&&go(`b${n}-s-${q.id}`,true)}}
-  const same=S.filter(q=>q.k===s.k).sort(s.k?(a,b)=>main(a)-main(b):gen),vars=same.filter(q=>q.d===s.d);
+  const same=S.filter(q=>q.k===s.k&&!q.e===!s.e).sort(s.e?byName:s.k?(a,b)=>main(a)-main(b):gen),vars=same.filter(q=>q.d===s.d);
   $('vDisc').innerHTML=Object.keys(DN).filter(d=>S.some(q=>q.d===d)).map(d=>{const q=same.find(q=>q.d===d&&/^(תוכנית|אינסטלציה|כוח)/.test(q.t))||same.find(q=>q.d===d);return `<button data-d="${d}" class="${d===s.d?'on':''}" ${q?`data-s="${q.id}"`:'disabled'}>${DN[d]}</button>`}).join('');
   $('vVar').innerHTML=vars.length>1?vars.map(q=>`<button data-s="${q.id}" class="${q===s?'on':''}">${esc(q.t)}</button>`).join(''):'';$('vVar').querySelector('.on')?.scrollIntoView({inline:'center',block:'nearest'});
   $('vZone').innerHTML=s.z?s.z.map(q=>q[0]).sort().map(z=>`<button data-z="${z}">${z}</button>`).join(''):'';
@@ -204,7 +214,7 @@ $('map').addEventListener('click',e=>{const n=mapHit(e);if(n)go('b'+n)});
 $('map').addEventListener('keydown',e=>{const n=e.target.dataset?.n;if(n&&(e.key==='Enter'||e.key===' '))go('b'+n)});
 $('floors').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.k;if(k)go(`b${cur}-f${k}`)});
 $('strip').addEventListener('click',e=>{const t=D.types[D.buildings[cur].t],y=(e.clientY-$('strip').getBoundingClientRect().top)/$('strip').offsetHeight;const i=t.f.findIndex((f,i)=>y<=f.y&&y>(t.f[i+1]?.y??-1));go(`b${cur}-f${t.f[Math.max(0,i)].k}`)});
-$('general').onclick=()=>go(`b${cur}-fall`);$('bBack').onclick=()=>go('home',true);$('vBack').onclick=()=>go('b'+cur,true);
+$('general').onclick=()=>go(`b${cur}-fall`);$('elev').onclick=()=>go(`b${cur}-fev`);$('bBack').onclick=()=>go('home',true);$('vBack').onclick=()=>go('b'+cur,true);
 $('pX').onclick=$('shade').onclick=()=>go('b'+cur,true);$('vFit').onclick=()=>{if(V){Object.assign(V,fitRect(focus(V.sheet,V.n,V.zone)));V.moved=false;draw()}};
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('view').hidden||!$('panel').hidden)go('b'+cur,true);else if(cur)go('home',true)}});
 addEventListener('hashchange',route);
