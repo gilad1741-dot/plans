@@ -155,6 +155,7 @@ async function openSheet(n,id,keep){
   $('vVar').innerHTML=vars.length>1?vars.map(q=>`<button data-s="${q.id}" class="${q===s?'on':''}">${esc(q.t)}</button>`).join(''):'';$('vVar').querySelector('.on')?.scrollIntoView({inline:'center',block:'nearest'});
   $('vZone').innerHTML=s.z?s.z.map(q=>q[0]).sort().map(z=>`<button data-z="${z}">${z}</button>`).join(''):'';
   const rec=store.get('recent',[]).filter(r=>!(r[0]===n&&r[1]===id));rec.unshift([n,id]);store.set('recent',rec.slice(0,8));
+  dirSheet(s,n);
   const bar=$('vLoad');bar.hidden=packs.has(s.f);bar.firstChild.style.width='4%';bar.lastChild.textContent='';
   let p;try{p=await getPack(s,f=>{if(me===ver)bar.firstChild.style.width=Math.min(100,f*100)+'%'})}
   catch{if(me===ver){V=null;cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#cfd2d4';cx.fillRect(0,0,cv.width,cv.height);bar.hidden=false;bar.lastChild.textContent='התוכנית לא נפתחה. אין חיבור, והיא לא שמורה בטלפון.'}return}
@@ -166,7 +167,35 @@ async function openSheet(n,id,keep){
 }
 const zoneUI=()=>{const on=V?.sheet.z&&(V.sheet.z.some(q=>q[0]===V.zone)?V.zone:V.sheet.z[0][0]);for(const b of $('vZone').children)b.classList.toggle('on',b.dataset.z===on)};
 function setZone(z){if(!V)return;const a=focus(V.sheet,V.n,V.zone),b=focus(V.sheet,V.n,z),F=full();store.set('zone',z);V.zone=z;if(V.moved){V.x+=(b[0]-a[0])*F.w;V.y+=(b[1]-a[1])*F.h;clamp()}else Object.assign(V,fitRect(b));zoneUI();draw()}
-function closeView(){ver++;$('view').hidden=true;$('view').classList.remove('full');V=null}
+function closeView(){dirStop();ver++;$('view').hidden=true;$('view').classList.remove('full');V=null}
+
+// ---------- direction arrow: where the phone points, drawn relative to the open floor plan
+const DECL=5,rad=Math.PI/180;let dir=null,dirOn=false,dirUp=0,dirRaf=0,dirT=0,msgT=0; // DECL: magnetic to true north around Ofakim
+const say=t=>{$('vMsg').textContent=t;$('vMsg').hidden=!t;clearTimeout(msgT);if(t)msgT=setTimeout(()=>$('vMsg').hidden=true,8000)};
+// heading of the screen's top when the phone lies flat, sliding to the back camera's direction when it is held upright
+function aim(a,b,g,z){const sa=Math.sin(a*rad),ca=Math.cos(a*rad),sb=Math.sin(b*rad),cb=Math.cos(b*rad),sg=Math.sin(g*rad),cg=Math.cos(g*rad),t=(screen.orientation?.angle??self.orientation??0)*rad,x=z?Math.sin(t):0,y=z?Math.cos(t):1;
+  return Math.atan2(x*(ca*cg-sa*sb*sg)-y*cb*sa-z*(cg*sa*sb+ca*sg),x*(cg*sa+ca*sb*sg)+y*ca*cb-z*(sa*sg-ca*cg*sb))/rad}
+let iosOff=null;
+function onDir(e){
+  let h;const a=e.alpha??0,b=e.beta??0,g=e.gamma??0;
+  if(e.webkitCompassHeading!=null){if(e.webkitCompassHeading<0)return;if(iosOff==null||Math.abs(b)<50&&Math.abs(g)<40)iosOff=e.webkitCompassHeading-aim(a,b,g,0);h=aim(a,b,g,1)+iosOff}
+  else{if(e.alpha==null||!(e.absolute||e.type==='deviceorientationabsolute'))return;h=aim(a,b,g,1)}
+  clearTimeout(dirT);dirT=0;h=(h+DECL)*rad;const k=dir?.22:1;dir=dir||[0,0];dir=[dir[0]+(Math.sin(h)-dir[0])*k,dir[1]+(Math.cos(h)-dir[1])*k];
+  dirRaf||=requestAnimationFrame(()=>{dirRaf=0;if(dir)$('vDir').querySelector('path').style.transform=`rotate(${(Math.atan2(dir[0],dir[1])/rad-dirUp).toFixed(1)}deg)`});
+}
+const EV='ondeviceorientationabsolute'in self?'deviceorientationabsolute':'deviceorientation';
+function dirStop(){removeEventListener(EV,onDir);clearTimeout(dirT);dir=null;dirOn=false;$('vDir').classList.remove('on');$('vDir').ariaPressed='false';$('vDir').querySelector('path').style.transform='';say('')}
+async function dirStart(tap){
+  const P=self.DeviceOrientationEvent?.requestPermission;
+  if(P){let r;try{r=await DeviceOrientationEvent.requestPermission()}catch{r='denied'}if(r!=='granted')return void(tap&&say('אין אישור להשתמש במצפן. צריך לסגור את האפליקציה, לפתוח שוב וללחוץ "אישור".'))}
+  if($('view').hidden||$('vDir').hidden||dirOn)return;dirOn=true;$('vDir').classList.add('on');$('vDir').ariaPressed='true';addEventListener(EV,onDir);
+  dirT=setTimeout(()=>{dirStop();say('לא התקבל כיוון מהטלפון. ייתכן שאין בו מצפן.')},3000);
+  if(tap)say('החץ מראה לאן הטלפון מכוון ביחס לתוכנית. ליד ברזל המצפן יכול לטעות.');
+}
+// only in the installed copy: the artifact preview gets no sensors
+function dirSheet(s,n){const b=D.buildings[n],ok=!!s.k&&b.r!=null&&!!ENC&&!!self.DeviceOrientationEvent;$('vDir').hidden=!ok;if(!ok)return dirStop();
+  dirUp=D.up+b.r+(s.u||0);if(!dirOn&&store.get('dir',0))dirStart(false)}
+$('vDir').onclick=()=>{if(dirOn){store.set('dir',0);dirStop()}else{store.set('dir',1);dirStart(true)}};
 
 // gestures
 const pt=new Map();let g0=null,vel=[0,0],lastT=0,tapT=0,tapTimer=0,down=null,anim=0;
