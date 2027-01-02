@@ -122,15 +122,17 @@ function paint(){
   raf=0;if(!V||$('view').hidden)return;const dpr=Math.min(3,devicePixelRatio||1),[w,h]=size();
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
   cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#cfd2d4';cx.fillRect(0,0,cv.width,cv.height);
+  // th turns the picture around the middle of the free area; ex, ey: how far past the screen edges that reaches
+  let ex=0,ey=0;const sm=th?.6:0;if(th){const[a,b]=piv(),c=Math.cos(th),n=Math.sin(th);cx.setTransform(c,n,-n,c,(a-c*a+n*b)*dpr,(b-n*a-c*b)*dpr);for(const[x,y]of[[0,0],[w,0],[0,h],[w,h]]){const[u,v]=un(x,y);ex=Math.max(ex,-u,u-w);ey=Math.max(ey,-v,v-h)}}
   const F=full(),k=V.s*dpr;cx.fillStyle='#fff';cx.fillRect(-V.x*k,-V.y*k,F.w*k,F.h*k);
   const L=V.p.l,T=V.p.T;let want=L.findIndex(l=>l.w/F.w>=k*.8);if(want<0)want=L.length-1;
   const need=[];
-  for(let i=0;i<=want;i++){const l=L[i],q=l.w/F.w,z=k/q,x0=Math.max(0,Math.floor(V.x*q/T)),y0=Math.max(0,Math.floor(V.y*q/T)),x1=Math.min(l.nx-1,Math.floor((V.x+w/V.s)*q/T)),y1=Math.min(Math.ceil(l.h/T)-1,Math.floor((V.y+h/V.s)*q/T));
+  for(let i=0;i<=want;i++){const l=L[i],q=l.w/F.w,z=k/q,x0=Math.max(0,Math.floor((V.x-ex/V.s)*q/T)),y0=Math.max(0,Math.floor((V.y-ey/V.s)*q/T)),x1=Math.min(l.nx-1,Math.floor((V.x+(w+ex)/V.s)*q/T)),y1=Math.min(Math.ceil(l.h/T)-1,Math.floor((V.y+(h+ey)/V.s)*q/T));
     cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const j=y*l.nx+x,a=l.t[j],id=i+'/'+j;
       const X=Math.round(x*T*z-V.x*k),Y=Math.round(y*T*z-V.y*k),X2=Math.round(Math.min(l.w,(x+1)*T)*z-V.x*k),Y2=Math.round(Math.min(l.h,(y+1)*T)*z-V.y*k);
-      if(!a){if(i===want){cx.fillStyle='#fff';cx.fillRect(X,Y,X2-X,Y2-Y)}continue}
-      const b=V.p.c.get(id);if(b){V.p.c.delete(id);V.p.c.set(id,b);cx.drawImage(b,X,Y,X2-X,Y2-Y)}
+      if(!a){if(i===want){cx.fillStyle='#fff';cx.fillRect(X-sm,Y-sm,X2-X+2*sm,Y2-Y+2*sm)}continue}
+      const b=V.p.c.get(id);if(b){V.p.c.delete(id);V.p.c.set(id,b);cx.drawImage(b,X-sm,Y-sm,X2-X+2*sm,Y2-Y+2*sm)}
       else if(i===want||i===0)need.push([i?Math.hypot((x+.5)*T/q-V.x-w/2/V.s,(y+.5)*T/q-V.y-h/2/V.s):-1,id,a])}}
   need.sort((a,b)=>a[0]-b[0]);V.need=need;pump();
 }
@@ -175,34 +177,47 @@ const say=t=>{$('vMsg').textContent=t;$('vMsg').hidden=!t;clearTimeout(msgT);if(
 // heading of the screen's top when the phone lies flat, sliding to the back camera's direction when it is held upright
 function aim(a,b,g,z){const sa=Math.sin(a*rad),ca=Math.cos(a*rad),sb=Math.sin(b*rad),cb=Math.cos(b*rad),sg=Math.sin(g*rad),cg=Math.cos(g*rad),t=(screen.orientation?.angle??self.orientation??0)*rad,x=z?Math.sin(t):0,y=z?Math.cos(t):1;
   return Math.atan2(x*(ca*cg-sa*sb*sg)-y*cb*sa-z*(cg*sa*sb+ca*sg),x*(cg*sa+ca*sb*sg)+y*ca*cb-z*(sa*sg-ca*cg*sb))/rad}
+let rotOn=false,th=0,turning=false; // th: how far the picture is turned, clockwise, radians
+const piv=()=>{const[w,h]=size(),a=$('vTop').offsetHeight,b=$('vBot').offsetHeight;return[w/2,a+(h-a-b)/2]};
+const un=(x,y)=>{if(!th)return[x,y];const[a,b]=piv(),c=Math.cos(th),n=Math.sin(th);x-=a;y-=b;return[a+c*x+n*y,b-n*x+c*y]};
+const norm=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function aimed(snap){ // arrow and picture after a new heading or another sheet
+  if(!dir)return;const f=Math.atan2(dir[0],dir[1])-dirUp*rad;
+  if(rotOn&&!pt.size){const d=norm(-f-th);if(snap||Math.abs(d)>.035)turning=true;if(turning){th=norm(th+(snap?d:d*.5));if(Math.abs(d)<.006)turning=false;draw()}}
+  $('vDir').querySelector('path').style.transform=`rotate(${((f+th)/rad).toFixed(1)}deg)`;
+}
+function rotStop(){rotOn=turning=false;$('vRot').classList.remove('on');$('vRot').ariaPressed='false';if(!th)return;if(!V){th=0;return}
+  const st=()=>{if(rotOn)return;th=Math.abs(th)<.01?0:th*.75;if(V)draw();else th=0;if(th)requestAnimationFrame(st);else aimed()};requestAnimationFrame(st)}
+function rotStart(){rotOn=true;$('vRot').classList.add('on');$('vRot').ariaPressed='true';turning=true}
 let iosOff=null;
 function onDir(e){
   let h;const a=e.alpha??0,b=e.beta??0,g=e.gamma??0;
   if(e.webkitCompassHeading!=null){if(e.webkitCompassHeading<0)return;if(iosOff==null||Math.abs(b)<50&&Math.abs(g)<40)iosOff=e.webkitCompassHeading-aim(a,b,g,0);h=aim(a,b,g,1)+iosOff}
   else{if(e.alpha==null||!(e.absolute||e.type==='deviceorientationabsolute'))return;h=aim(a,b,g,1)}
   clearTimeout(dirT);dirT=0;h=(h+DECL)*rad;const k=dir?.22:1;dir=dir||[0,0];dir=[dir[0]+(Math.sin(h)-dir[0])*k,dir[1]+(Math.cos(h)-dir[1])*k];
-  dirRaf||=requestAnimationFrame(()=>{dirRaf=0;if(dir)$('vDir').querySelector('path').style.transform=`rotate(${(Math.atan2(dir[0],dir[1])/rad-dirUp).toFixed(1)}deg)`});
+  dirRaf||=requestAnimationFrame(()=>{dirRaf=0;aimed()});
 }
 const EV='ondeviceorientationabsolute'in self?'deviceorientationabsolute':'deviceorientation';
-function dirStop(){removeEventListener(EV,onDir);clearTimeout(dirT);dir=null;dirOn=false;$('vDir').classList.remove('on');$('vDir').ariaPressed='false';$('vDir').querySelector('path').style.transform='';say('')}
+function dirStop(){rotStop();removeEventListener(EV,onDir);clearTimeout(dirT);dir=null;dirOn=false;$('vDir').classList.remove('on');$('vDir').ariaPressed='false';$('vDir').querySelector('path').style.transform='';say('')}
 async function dirStart(tap){
   const P=self.DeviceOrientationEvent?.requestPermission;
   if(P){let r;try{r=await DeviceOrientationEvent.requestPermission()}catch{r='denied'}if(r!=='granted')return void(tap&&say('אין אישור להשתמש במצפן. צריך לסגור את האפליקציה, לפתוח שוב וללחוץ "אישור".'))}
-  if($('view').hidden||$('vDir').hidden||dirOn)return;dirOn=true;$('vDir').classList.add('on');$('vDir').ariaPressed='true';addEventListener(EV,onDir);
+  if($('view').hidden||$('vDir').hidden||dirOn)return;dirOn=true;$('vDir').classList.add('on');$('vDir').ariaPressed='true';addEventListener(EV,onDir);if(store.get('rot',0))rotStart();
   dirT=setTimeout(()=>{dirStop();say('לא התקבל כיוון מהטלפון. ייתכן שאין בו מצפן.')},3000);
-  if(tap)say('החץ מראה לאן הטלפון מכוון ביחס לתוכנית. ליד ברזל המצפן יכול לטעות.');
+  if(tap&&!rotOn)say('החץ מראה לאן הטלפון מכוון ביחס לתוכנית. ליד ברזל המצפן יכול לטעות.');
 }
 // only in the installed copy: the artifact preview gets no sensors
-function dirSheet(s,n){const b=D.buildings[n],ok=!!s.k&&b.r!=null&&!!ENC&&!!self.DeviceOrientationEvent;$('vDir').hidden=!ok;if(!ok)return dirStop();
-  dirUp=D.up+b.r+(s.u||0);if(!dirOn&&store.get('dir',0))dirStart(false)}
-$('vDir').onclick=()=>{if(dirOn){store.set('dir',0);dirStop()}else{store.set('dir',1);dirStart(true)}};
+function dirSheet(s,n){const b=D.buildings[n],ok=!!s.k&&b.r!=null&&!!ENC&&!!self.DeviceOrientationEvent;$('vDir').hidden=$('vRot').hidden=!ok;if(!ok)return dirStop();
+  dirUp=D.up+b.r+(s.u||0);if(dirOn)aimed(true);else if(store.get('dir',0))dirStart(false)}
+$('vDir').onclick=()=>{if(dirOn){store.set('dir',0);dirStop()}else{store.set('dir',1);store.set('rot',0);dirStart(true)}};
+$('vRot').onclick=()=>{if(rotOn){store.set('rot',0);rotStop();return}store.set('rot',1);store.set('dir',1);if(dirOn)rotStart();else dirStart(true);say('מה שמולך נמצא למעלה במסך. לחיצה נוספת על "סיבוב" מחזירה את התוכנית למצב רגיל.')};
 
 // gestures
 const pt=new Map();let g0=null,vel=[0,0],lastT=0,tapT=0,tapTimer=0,down=null,anim=0;
 const zoomAt=(x,y,f)=>{const X=V.x+x/V.s,Y=V.y+y/V.s;V.s*=f;const[w,h]=size(),F=full(),lo=Math.min(w/F.w,h/F.h)*.6;V.s=Math.max(lo,Math.min(3,V.s));V.x=X-x/V.s;V.y=Y-y/V.s;V.moved=true;clamp();draw()};
 const grab=()=>{const a=[...pt.values()];g0=a.length>1?{x:(a[0][0]+a[1][0])/2,y:(a[0][1]+a[1][1])/2,d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}:a.length?{x:a[0][0],y:a[0][1],d:0}:null};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture?.(e.pointerId);cancelAnimationFrame(anim);pt.set(e.pointerId,[e.clientX,e.clientY]);grab();vel=[0,0];lastT=e.timeStamp;down=pt.size===1?[e.clientX,e.clientY,e.timeStamp]:null});
-cv.addEventListener('pointermove',e=>{if(!pt.has(e.pointerId)||!V)return;const o=g0;pt.set(e.pointerId,[e.clientX,e.clientY]);if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<7)return;down=null;grab();
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture?.(e.pointerId);cancelAnimationFrame(anim);const P=un(e.clientX,e.clientY);pt.set(e.pointerId,P);grab();vel=[0,0];lastT=e.timeStamp;down=pt.size===1?[...P,e.timeStamp]:null});
+cv.addEventListener('pointermove',e=>{if(!pt.has(e.pointerId)||!V)return;const o=g0,P=un(e.clientX,e.clientY);pt.set(e.pointerId,P);if(down&&Math.hypot(P[0]-down[0],P[1]-down[1])<7)return;down=null;grab();
   const dx=g0.x-o.x,dy=g0.y-o.y,dt=Math.max(1,e.timeStamp-lastT);lastT=e.timeStamp;V.x-=dx/V.s;V.y-=dy/V.s;V.moved=true;vel=[vel[0]*.6+dx/dt*.4,vel[1]*.6+dy/dt*.4];
   if(g0.d&&o.d)zoomAt(g0.x,g0.y,g0.d/o.d);else{clamp();draw()}});
 const lift=e=>{if(!pt.delete(e.pointerId))return;grab();if(pt.size){vel=[0,0];return}
@@ -211,7 +226,7 @@ const lift=e=>{if(!pt.delete(e.pointerId))return;grab();if(pt.size){vel=[0,0];re
   if(V&&e.timeStamp-lastT<60&&Math.hypot(...vel)>.15){let t=performance.now();const f=n=>{if(!V)return;const d=Math.min(40,n-t);t=n;V.x-=vel[0]*d/V.s;V.y-=vel[1]*d/V.s;const k=Math.pow(.995,d);vel=[vel[0]*k,vel[1]*k];clamp();draw();if(Math.hypot(...vel)>.03)anim=requestAnimationFrame(f)};anim=requestAnimationFrame(f)}};
 cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);
 function glide(x,y,f){let t0=0,done=1;const st=n=>{t0||=n;const q=Math.min(1,(n-t0)/180),want=Math.pow(f,q*(2-q));if(!V)return;zoomAt(x,y,want/done);done=want;if(q<1)anim=requestAnimationFrame(st)};anim=requestAnimationFrame(st)}
-cv.addEventListener('wheel',e=>{e.preventDefault();if(V)zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)))},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(V)zoomAt(...un(e.clientX,e.clientY),Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)))},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 // ---------- offline copies (only where the app is installed from its own address)
